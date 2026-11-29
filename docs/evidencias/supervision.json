@@ -1,6 +1,6 @@
 [
   {
-    "thread_id": "prompt-d653c8f2adc44d5b9a87339ddb6c0285",
+    "thread_id": "prompt-a855bbc9ec354f8cbfc9afe16cd84f69",
     "pausa_verificada": true,
     "decision": true,
     "estado_final": {
@@ -10,7 +10,7 @@
     }
   },
   {
-    "thread_id": "prompt-e1d7a94a755f4a4ab919aadecf0de331",
+    "thread_id": "prompt-481bc6088b684f2bb838fd8b9d85f23b",
     "pausa_verificada": true,
     "decision": false,
     "estado_final": {
