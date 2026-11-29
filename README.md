@@ -8,7 +8,7 @@ de estado de envío, costo de envío y reembolso con aprobación humana.
 ## Requisitos
 
 - Python 3.13
-- Una API key de Gemini (Google AI Studio)
+- Una clave de API de Gemini (Google AI Studio)
 - El entorno virtual `venv` del repositorio
 
 ## Instalación
@@ -19,14 +19,14 @@ venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-Copiá `.env.example` a `.env` y completá:
+Copiar `.env.example` a `.env` y completar los valores:
 
 ```text
-GEMINI_API_KEY=tu_llave
+GEMINI_API_KEY=tu_clave
 GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
-`.env` está en `.gitignore`: no se commitea.
+`.env` está en `.gitignore`: no se sube al repositorio.
 
 ## Índice
 
