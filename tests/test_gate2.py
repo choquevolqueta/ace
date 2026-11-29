@@ -155,3 +155,38 @@ def test_servicio_devuelve_estado_y_respuesta(tmp_path):
     assert resultado["estado"] == "respondido"
     assert "5 días" in resultado["respuesta"]
     assert resultado["citas"] == {1: "envios.md"}
+
+
+def test_pipeline_sin_excepciones(tmp_path):
+    from servicio_gate2 import procesar_consulta
+
+    resultado = procesar_consulta(
+        "¿Cuánto tarda el envío?",
+        vectorstore=StoreFijo([documento()]),
+        modelo=ModeloFalso("Los envíos tardan 5 días [1]."),
+        ruta_registro=tmp_path / "registro.jsonl",
+    )
+    assert resultado["respuesta"].strip()
+
+
+def test_logs_sin_contenido_crudo(tmp_path):
+    pregunta = "Mi correo es ana.perez@example.com, ¿cuánto tarda el envío?"
+    registrar_consulta(
+        StoreFijo([documento()]),
+        pregunta,
+        modelo=ModeloFalso("Los envíos tardan 5 días [1]."),
+        ruta_registro=tmp_path / "registro.jsonl",
+    )
+    texto = (tmp_path / "registro.jsonl").read_text(encoding="utf-8")
+    assert "ana.perez@example.com" not in texto
+    assert "Los envíos tardan" not in texto
+
+
+def test_supervision_pausa_y_reanuda():
+    from grafo_supervision import crear_app, iniciar, resolver
+
+    app = crear_app()
+    config, _ = iniciar(app, "v1", "v2")
+    assert app.get_state(config).interrupts
+    final = resolver(app, config, True, "v2")
+    assert final["huella_activa"] == "v2"
