@@ -61,7 +61,13 @@ def construir_mensajes(pregunta, documentos, texto_sistema):
 
 
 def numeros_citados(respuesta: str) -> list[int]:
-    return [int(numero) for numero in dict.fromkeys(re.findall(r"\[(\d+)\]", respuesta))]
+    numeros = []
+    for grupo in re.findall(r"\[([0-9,\s]+)\]", respuesta):
+        for parte in grupo.split(","):
+            parte = parte.strip()
+            if parte.isdigit() and int(parte) not in numeros:
+                numeros.append(int(parte))
+    return numeros
 
 
 def citas_validas(respuesta: str, citas: dict[int, str]) -> bool:

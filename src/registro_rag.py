@@ -14,6 +14,7 @@ from seguridad_gate2 import (
     SIN_CONTEXTO,
     construir_mensajes,
     citas_validas,
+    detectar_inyeccion,
     filtrar_documentos,
     texto_respuesta,
 )
@@ -105,6 +106,30 @@ def registrar_consulta(
     tiempos = {} #Es donde voy a almacenar la latencia de cada etapa
     version = obtener_activa() #Prompt aprobado y activo (Bloque 32)
     trace_id = "trace-" + uuid.uuid4().hex[:8]
+
+    if detectar_inyeccion(pregunta):
+        texto = "Consulta detenida: la pregunta contiene instrucciones sospechosas."
+        registro = construir_registro(
+            pregunta=pregunta,
+            k=k,
+            version=version,
+            respuesta=texto,
+            citas={},
+            tiempos={},
+            tokens=None,
+            costo=None,
+            estado="revision_pendiente",
+            guardar_pregunta=guardar_pregunta,
+            trace_id=trace_id,
+        )
+        if ruta_registro is not None:
+            guardar_registro_jsonl(registro, ruta_archivo=ruta_registro)
+        return {
+            "registro": registro,
+            "respuesta": texto,
+            "estado": "revision_pendiente",
+            "citas": {},
+        }
 
     chat_model = modelo or ChatGoogleGenerativeAI(model="gemini-3.5-flash-lite")
     
