@@ -140,3 +140,18 @@ def test_cita_invalida_retiene(tmp_path):
     )
     assert resultado["estado"] == "revision_pendiente"
     assert resultado["respuesta"] == RESPUESTA_RETENIDA
+
+
+def test_servicio_devuelve_estado_y_respuesta(tmp_path):
+    from servicio_gate2 import procesar_consulta
+
+    resultado = procesar_consulta(
+        "¿Cuánto tarda el envío?",
+        k=4,
+        vectorstore=StoreFijo([documento()]),
+        modelo=ModeloFalso("Los envíos tardan 5 días [1]."),
+        ruta_registro=tmp_path / "registro.jsonl",
+    )
+    assert resultado["estado"] == "respondido"
+    assert "5 días" in resultado["respuesta"]
+    assert resultado["citas"] == {1: "envios.md"}
