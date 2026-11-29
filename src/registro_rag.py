@@ -1,5 +1,7 @@
+import hashlib
 import time #Latencia
 import json #Registrar en jsonl la info
+import uuid
 from contextlib import contextmanager #administrador de contexto: ejecuta antes, durante y después de hacerse una acción
 from datetime import datetime, timezone
 from dotenv import load_dotenv
@@ -57,16 +59,69 @@ def calcular_costo(tokens_entrada: int, tokens_salida: int, tarifa_entrada_x1M: 
 
     return round(costo_entrada + costo_salida, 6)
 
+def construir_registro(
+    pregunta,
+    k,
+    version,
+    respuesta,
+    citas,
+    tiempos,
+    tokens,
+    costo,
+    estado,
+    guardar_pregunta=False,
+    trace_id=None,
+    factor_crecimiento=None,
+):
+    respuesta = respuesta or ""
+    return {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "trace_id": trace_id,
+        "estado": estado,
+        "pregunta": pregunta if guardar_pregunta else None,
+        "pregunta_len": len(pregunta),
+        "k": k,
+        "prompt_huella": version["huella"],
+        "respuesta_len": len(respuesta),
+        "respuesta_huella": hashlib.sha256(respuesta.encode("utf-8")).hexdigest()[:12],
+        "citas_disponibles": citas,
+        "fuentes": sorted({str(fuente) for fuente in citas.values()}),
+        "tiempo_ms": {etapa: round(seg * 1000, 2) for etapa, seg in tiempos.items()},
+        "tiempo_total_ms": round(sum(tiempos.values()) * 1000, 2),
+        "factor_crecimiento": factor_crecimiento,
+        "tokens": tokens,
+        "costo_estimado_usd": None if costo is None else f"{costo:.6f}",
+    }
+
+
+def _texto_respuesta(contenido):
+    if isinstance(contenido, list):
+        return "".join(
+            bloque.get("text", "")
+            for bloque in contenido
+            if isinstance(bloque, dict)
+        )
+    return str(contenido)
+
+
 #Registrar consulta
-def registrar_consulta(vectorstore, pregunta: str, k: int = 3) -> dict:
+def registrar_consulta(
+    vectorstore,
+    pregunta: str,
+    k: int = 3,
+    modelo=None,
+    ruta_registro=None,
+    guardar_pregunta: bool = False,
+) -> dict:
     """
     Ejecutar de punta a punta el proceso completo con RAG. (Recuperación + Prompt con contexto + Generación con Gemini),
     Medir la latencia de cada etapa y extraer los tokens consumidos (reales) y el costo de esto
     """
     tiempos = {} #Es donde voy a almacenar la latencia de cada etapa
     version = obtener_activa() #Prompt aprobado y activo (Bloque 32)
+    trace_id = "trace-" + uuid.uuid4().hex[:8]
 
-    chat_model = ChatGoogleGenerativeAI(model="gemini-3.5-flash-lite")
+    chat_model = modelo or ChatGoogleGenerativeAI(model="gemini-3.5-flash-lite")
     
     #Etapa 1: Embed y la busqueda vectorial (Consulta a mi VS) - Acción Local
     with medir(tiempos, "embed_y_busqueda"):
@@ -81,6 +136,8 @@ def registrar_consulta(vectorstore, pregunta: str, k: int = 3) -> dict:
     #Etapa 3: Generación de la respuesta con Gemini
     with medir(tiempos, "generacion"):
         respuesta = chat_model.invoke(prompt)
+
+    texto = _texto_respuesta(respuesta.content)
     
     #respuesta tiene usage_metadata -> tokens se gastaron. 
     #respuesta["usage_metadata"]["input_tokens"], respuesta["usage_metadata"]["output_tokens"]
@@ -97,24 +154,27 @@ def registrar_consulta(vectorstore, pregunta: str, k: int = 3) -> dict:
         )
     
     #Factor crecimiento: comparación de cuánto creció el texto de entrada vs la pregunta solita
-    factor_crecimiento = round(len(prompt) / len(pregunta), 1)
+    factor_crecimiento = round(len(prompt) / len(pregunta), 1) if pregunta else None
 
-    #Construir el diccionario con toda la info que obtuvimos
-    registro = {
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-        "pregunta": pregunta,
-        "k": k,
-        "prompt_huella": version["huella"],
-        "respuesta_generada": respuesta.content,
-        "citas_disponibles": citas,
-        "tiempo_ms": {etapa: round(seg * 1000, 2) for etapa, seg in tiempos.items()},
-        "tiempo_total_ms": round(sum(tiempos.values()) * 1000, 2),
-        "factor_crecimiento": f"{factor_crecimiento}x",
-        "tokens": tokens_reales,
-        "costo_estimado_usd": f"{costo_usd:.6f}"
-    }
+    registro = construir_registro(
+        pregunta=pregunta,
+        k=k,
+        version=version,
+        respuesta=texto,
+        citas=citas,
+        tiempos=tiempos,
+        tokens=tokens_reales,
+        costo=costo_usd,
+        estado="respondido",
+        guardar_pregunta=guardar_pregunta,
+        trace_id=trace_id,
+        factor_crecimiento=f"{factor_crecimiento}x" if factor_crecimiento else None,
+    )
 
-    return registro
+    if ruta_registro is not None:
+        guardar_registro_jsonl(registro, ruta_archivo=ruta_registro)
+
+    return {"registro": registro, "respuesta": texto, "estado": "respondido", "citas": citas}
 
 def guardar_registro_jsonl(registro: dict, ruta_archivo: str = "registro_latencia_costo_rag.jsonl"):
     """
@@ -146,10 +206,10 @@ if __name__ == "__main__":
 
     # print("Tiempos:", tiempos)
 
-    registro = registrar_consulta(vs, pregunta, K)
-    print(registro)
+    resultado = registrar_consulta(vs, pregunta, K)
+    print(resultado["registro"])
 
-    guardar_registro_jsonl(registro)
+    guardar_registro_jsonl(resultado["registro"])
 
     """
     #Flujo normal:
