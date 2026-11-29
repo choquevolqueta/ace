@@ -190,3 +190,12 @@ def test_supervision_pausa_y_reanuda():
     assert app.get_state(config).interrupts
     final = resolver(app, config, True, "v2")
     assert final["huella_activa"] == "v2"
+
+
+def test_cargar_documentos_del_manual():
+    from reindexar import cargar_documentos
+
+    documentos = cargar_documentos(Path("manual_de_usuario.txt"))
+    assert len(documentos) == 1
+    assert documentos[0].metadata["fuente"] == "manual_de_usuario.txt"
+    assert documentos[0].page_content.strip()

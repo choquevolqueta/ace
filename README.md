@@ -1,56 +1,115 @@
-# Mi mini aplicacion version 1.0
+# Agente de delivery con RAG
 
-Hola, me llamo Alexander Cortez y este es el manual de primer uso de mi mini aplicacion. Inicialmente empece con la API de Gemini, pero debido a que tengo planeado usar la API de Deepseek por el tema de costos y disponibilidad hice este cambio de timon...
-Debo decir honestamente que cuesta ya que Deepseek funciona de manera distinta a Gemini, y posee algunas limitaciones que salve con codigo, de todos modos, me alegra el resultado actual hasta ahora
+Servicio de consultas sobre un corpus propio, con recuperación citada, filtro de inyección,
+registro de costo y latencia, versionado de prompt y un punto de supervisión humana.
+El corpus actual es el manual de operaciones; el agente de delivery usa además herramientas
+de estado de envío, costo de envío y reembolso con aprobación humana.
 
-## Cómo empezar
+## Requisitos
 
-El paso mas importante es descargar el repositorio desde el github ya sea como zip o usando el comando
--git clone https://github.com/choquevolqueta/ace.git
+- Python 3.13
+- Una API key de Gemini (Google AI Studio)
+- El entorno virtual `venv` del repositorio
 
-### Requisitos:
-- Python **3.13** (probado). No uses 3.14/3.15 por ahora: algunas dependencias (por ejemplo `zstandard`) todavía no publican wheels para esas versiones y la instalación intenta compilar, lo que requiere Visual C++ Build Tools.
-- Una API key de Deepseek
+## Instalación
 
-### Instalación:
-En Windows (PowerShell o CMD):
-
-```bash
-py -3.13 -m venv venv
+```powershell
+python -m venv venv
 venv\Scripts\activate
-python -m pip install -r requirements.txt
+pip install -r requirements.txt
 ```
 
-En macOS/Linux:
+Copiá `.env.example` a `.env` y completá:
 
-```bash
-python3.13 -m venv venv
-source venv/bin/activate
-python -m pip install -r requirements.txt
+```text
+GEMINI_API_KEY=tu_llave
+GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
-Si `py -3.13` no existe, instalá Python 3.13 desde python.org y volvé a ejecutar el comando.
+`.env` está en `.gitignore`: no se commitea.
 
- ### Configuracion:
-Copia `.env.example` a un archivo nuevo llamado `.env`, y completa ahí tus credenciales reales (llaves de API, tokens). El archivo `.env` nunca se sube al repositorio: ya está excluido en `.gitignore`.
+## Índice
 
-## Estructura de carpetas
+El índice persistido ya está en `vectorstore_ejemplo/` y se reutiliza en cada corrida.
+No se reconstruye al arrancar.
 
-- `src/` : todo el código fuente de tu proyecto va aquí.
-- `docs/` : documentación técnica del proyecto (diagramas, decisiones de arquitectura, notas).
-- `tests/` : pruebas de tu código (las vas a usar más adelante en el programa, cuando el proyecto lo requiera).
-- `requirements.txt` : dependencias de Python con versiones exactas, para que cualquier otra persona pueda reconstruir tu entorno con un solo comando.
-- `.env.example` : plantilla de las variables de entorno que tu proyecto necesita, sin valores reales. Tu archivo `.env` real (con tus credenciales) nunca se commitea.
-- `.gitignore` : le dice a Git qué archivos y carpetas ignorar (entre ellos, tu entorno virtual y tu archivo `.env`).
+Para reconstruirlo desde cero:
 
-## Reglas que se mantienen durante todo el programa
+```powershell
+python src\reindexar.py --force
+```
 
-- Ningún secreto (contraseña, llave de API, token) va escrito directamente en el código ni en ningún archivo que se suba al repositorio.
-- Cada proyecto nuevo tiene su propio entorno virtual: no se comparten dependencias entre proyectos distintos.
-- Todo el trabajo que se entrega en este programa vive en un repositorio de GitHub, sin excepción.
+Eso cambia los IDs de los chunks. Después hay que actualizar los IDs de
+`src/evaluador_rag.py` y volver a generar el reporte.
 
-## Registro del ensayo de instalacion limpia
+## Consulta de punta a punta
 
-- Fecha: 2026-10-25
+```powershell
+python src\servicio_gate2.py --pregunta "¿Cuánto tarda un envío nacional?"
+```
 
-Se inicio todo el procedimiento mostrado en la plataforma para la prueba de uso limpio desde cero. Siguiendo los pasos al pie de la letra y agregando la API key de Deepseek se puede dar fe que el programa test_consistencia.py el ultimo en ser desarrollado funciona sin problemas y de manera correcta.
+La salida incluye `estado`, `respuesta`, `fuentes` y `trace_id`. El pipeline:
+
+1. recupera del índice,
+2. filtra documentos sospechosos por `page_content`,
+3. corta sin llamar al modelo si no hay contexto limpio,
+4. construye el prompt con la versión activa,
+5. valida que la respuesta cite fuentes existentes,
+6. registra latencia, tokens y costo sin guardar la pregunta ni la respuesta crudas.
+
+## Evaluación de recuperación
+
+```powershell
+python src\evaluador_rag.py
+```
+
+Genera `resultados_evaluacion_rag.txt` con precisión, exhaustividad y F1 de los cuatro casos.
+
+## Supervisión humana del prompt
+
+```powershell
+python src\grafo_supervision.py --verificar
+```
+
+Prueba pausa, aprobación y rechazo sin cambiar la versión activa. Para activar una versión nueva:
+
+```powershell
+python src\grafo_supervision.py
+```
+
+El comando pausa, muestra el diff y pide `aprobar` o `rechazar`. Solo una aprobación escribe
+`.local/prompt_activo.json`, que leen el servicio y los agentes.
+
+## Matriz de riesgos
+
+```powershell
+python src\matriz_riesgos.py
+```
+
+Genera `docs/matriz_riesgos.md` y `docs/matriz_riesgos.json` con los siete riesgos del
+agente de delivery, su puntaje y el punto de supervisión asociado.
+
+## Pruebas
+
+```powershell
+python -m pytest -q
+python -m pytest tests\test_gate2.py -v
+```
+
+`tests/test_gate2.py` cubre los cuatro criterios no compensables: pipeline sin excepciones,
+respuesta con cita válida, logs sin contenido crudo y supervisión que pausa y reanuda.
+
+## Evidencia
+
+- `docs/registro_prompts.json` y `docs/diff_prompts.txt`: historial y cambio del prompt.
+- `docs/evidencias/supervision.json`: aprobación y rechazo verificados.
+- `docs/matriz_riesgos.md`: matriz y controles.
+- `docs/decision_personalizacion.md`: decisión RAG frente a fine-tuning y PEFT.
+- `registro_latencia_costo_rag.jsonl`: consumo real por consulta, sin PII.
+
+## Límites conocidos
+
+- El corpus indexado es el manual de operaciones; no es un catálogo de delivery.
+- Las herramientas de pedidos y envíos usan datos simulados.
+- No se entrenó ningún modelo: la decisión de personalización fue RAG.
+- El checkpointer de supervisión vive en memoria; no sobrevive a un reinicio.
