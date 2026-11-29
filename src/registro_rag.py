@@ -7,25 +7,20 @@ from datetime import datetime, timezone
 from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI #Modelo para instanciar gemini
 
-from rag_indexer import cargar_vectorstore, formatear_contexto 
+from rag_indexer import cargar_vectorstore
 from registro_prompts import obtener_activa
+from seguridad_gate2 import (
+    RESPUESTA_RETENIDA,
+    SIN_CONTEXTO,
+    construir_mensajes,
+    citas_validas,
+    filtrar_documentos,
+    texto_respuesta,
+)
 
 load_dotenv()
 
-#Plantilla que me obligue a usar SOLO el contexto recuperado y también a citar [1], [2]
-PROMPT_TEMPLATE = """Responde la pregunta usando SOLO el contexto de abajo. Cita la \
-fuente de cada afirmacion con su numero entre corchetes, como [1]. Si el contexto no \
-alcanza para responder, dilo explicitamente en vez de inventar.
-
-Contexto:
-{contexto}
-
-Pregunta: {pregunta}
-
-Respuesta:
-
-""" #contexto = el resultado de la búsqueda de vs, formateado con formatear_contexto, pregunta = la consulta del usuario final
-
+#Plantilla histórica de la profe; el prompt activo ahora sale de registro_prompts.
 def aprox_tokens(texto: str) -> int:
     return len(texto) // 4
 
@@ -94,16 +89,6 @@ def construir_registro(
     }
 
 
-def _texto_respuesta(contenido):
-    if isinstance(contenido, list):
-        return "".join(
-            bloque.get("text", "")
-            for bloque in contenido
-            if isinstance(bloque, dict)
-        )
-    return str(contenido)
-
-
 #Registrar consulta
 def registrar_consulta(
     vectorstore,
@@ -128,33 +113,49 @@ def registrar_consulta(
         retriever = vectorstore.as_retriever(search_kwargs={"k": k})
         chunks = retriever.invoke(pregunta) #busqueda vectorial con Chroma
 
-    #Etapa 2: Armado del prompt (agregando el contexto/chunks formateados) - Acción Local
-    with medir(tiempos, "armado_prompt"):
-        contexto, citas = formatear_contexto(chunks)
-        prompt = version["texto"] + "\n\n" + PROMPT_TEMPLATE.format(contexto=contexto, pregunta=pregunta)
-
-    #Etapa 3: Generación de la respuesta con Gemini
-    with medir(tiempos, "generacion"):
-        respuesta = chat_model.invoke(prompt)
-
-    texto = _texto_respuesta(respuesta.content)
-    
-    #respuesta tiene usage_metadata -> tokens se gastaron. 
-    #respuesta["usage_metadata"]["input_tokens"], respuesta["usage_metadata"]["output_tokens"]
-    tokens_reales = dict(respuesta.usage_metadata) if respuesta.usage_metadata else None
-
+    limpios, sospechosos = filtrar_documentos(chunks)
+    estado = "respondido"
+    texto = ""
+    citas = {}
+    tokens_reales = None
     costo_usd = None
+    factor_crecimiento = None
 
-    if tokens_reales:
-        costo_usd = calcular_costo(
-            tokens_entrada = tokens_reales.get("input_tokens", 0),
-            tokens_salida = tokens_reales.get("output_tokens", 0), #output_tokens YA INCLUYE tokens de razonamiento
-            tarifa_entrada_x1M = .3,
-            tarifa_salida_x1M = 2.5
-        )
-    
-    #Factor crecimiento: comparación de cuánto creció el texto de entrada vs la pregunta solita
-    factor_crecimiento = round(len(prompt) / len(pregunta), 1) if pregunta else None
+    if sospechosos:
+        estado = "revision_pendiente"
+        texto = "Consulta detenida: un documento requiere revisión humana antes de reintentar."
+    elif not limpios:
+        estado = "sin_evidencia"
+        texto = SIN_CONTEXTO
+    else:
+        #Etapa 2: Armado del prompt (agregando el contexto/chunks formateados) - Acción Local
+        with medir(tiempos, "armado_prompt"):
+            mensajes, citas = construir_mensajes(pregunta, limpios, version["texto"])
+            largo_prompt = sum(len(mensaje.content) for mensaje in mensajes)
+
+        #Etapa 3: Generación de la respuesta con Gemini
+        with medir(tiempos, "generacion"):
+            respuesta = chat_model.invoke(mensajes)
+
+        texto = texto_respuesta(respuesta.content)
+
+        #respuesta tiene usage_metadata -> tokens se gastaron. 
+        #respuesta["usage_metadata"]["input_tokens"], respuesta["usage_metadata"]["output_tokens"]
+        tokens_reales = dict(respuesta.usage_metadata) if respuesta.usage_metadata else None
+
+        if tokens_reales:
+            costo_usd = calcular_costo(
+                tokens_entrada = tokens_reales.get("input_tokens", 0),
+                tokens_salida = tokens_reales.get("output_tokens", 0), #output_tokens YA INCLUYE tokens de razonamiento
+                tarifa_entrada_x1M = .3,
+                tarifa_salida_x1M = 2.5
+            )
+
+        if not citas_validas(texto, citas):
+            estado = "revision_pendiente"
+            texto = RESPUESTA_RETENIDA
+
+        factor_crecimiento = round(largo_prompt / len(pregunta), 1) if pregunta else None
 
     registro = construir_registro(
         pregunta=pregunta,
@@ -165,7 +166,7 @@ def registrar_consulta(
         tiempos=tiempos,
         tokens=tokens_reales,
         costo=costo_usd,
-        estado="respondido",
+        estado=estado,
         guardar_pregunta=guardar_pregunta,
         trace_id=trace_id,
         factor_crecimiento=f"{factor_crecimiento}x" if factor_crecimiento else None,
@@ -174,7 +175,7 @@ def registrar_consulta(
     if ruta_registro is not None:
         guardar_registro_jsonl(registro, ruta_archivo=ruta_registro)
 
-    return {"registro": registro, "respuesta": texto, "estado": "respondido", "citas": citas}
+    return {"registro": registro, "respuesta": texto, "estado": estado, "citas": citas}
 
 def guardar_registro_jsonl(registro: dict, ruta_archivo: str = "registro_latencia_costo_rag.jsonl"):
     """
