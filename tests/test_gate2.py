@@ -199,3 +199,11 @@ def test_cargar_documentos_del_manual():
     assert len(documentos) == 1
     assert documentos[0].metadata["fuente"] == "manual_de_usuario.txt"
     assert documentos[0].page_content.strip()
+
+
+def test_activa_por_defecto_es_la_ultima():
+    from registro_prompts import crear_registro, obtener_activa
+
+    registro = crear_registro()
+    activa = obtener_activa(Path("no-existe.json"))
+    assert activa["huella"] == registro.versiones[-1]["huella"]

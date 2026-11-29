@@ -7,7 +7,7 @@ from pathlib import Path
 
 from langchain_core.documents import Document
 
-from rag_indexer import agregar_documentos, indexar_corpus
+from rag_indexer import indexar_corpus
 
 DESTINO = Path("vectorstore_ejemplo")
 POLITICA_ENVIOS = ["Los envíos nacionales tardan entre 5 y 10 días hábiles"]
@@ -44,7 +44,15 @@ def main():
     vectorstore = indexar_corpus(
         cargar_documentos(), str(DESTINO), es_documento=True
     )
-    agregar_documentos(vectorstore, POLITICA_ENVIOS, "doc_nuevo", 150, 20)
+    vectorstore.add_documents(
+        documents=[
+            Document(
+                page_content=POLITICA_ENVIOS[0],
+                metadata={"fuente": "politica_envios.txt", "fecha": "2026-11-13"},
+            )
+        ],
+        ids=["doc_nuevo_0"],
+    )
     print("chunks:", vectorstore._collection.count())
 
 

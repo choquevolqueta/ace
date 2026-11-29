@@ -30,7 +30,11 @@ def main():
     parser.add_argument("--k", type=int, default=4)
     args = parser.parse_args()
 
-    resultado = procesar_consulta(args.pregunta, args.k)
+    resultado = procesar_consulta(
+        args.pregunta,
+        args.k,
+        ruta_registro="registro_latencia_costo_rag.jsonl",
+    )
     registro = resultado["registro"]
     print(
         json.dumps(

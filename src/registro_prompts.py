@@ -94,7 +94,7 @@ def obtener_activa(ruta=None):
     huella = (
         json.loads(archivo.read_text(encoding="utf-8"))["huella"]
         if archivo.exists()
-        else registro.versiones[0]["huella"]
+        else registro.versiones[-1]["huella"]
     )
     version = next((v for v in registro.versiones if v["huella"] == huella), None)
     if version is None:
