@@ -1,6 +1,6 @@
 # Agente de delivery con RAG
 
-Hola, este es mi bitacora del gate 2, como podran notar hice la migracion de nuevo desde Deepseek hacia Gemini, debido a que decidi animarme a hacer el ejercicio del finetuneo, realmente me dolio esas 30 lucas que se me descontaron como deposito, aunque se que puedo tener un reembolso, pero aun asi. Todo por aprender mas sobre agentes.Este es un servicio de consultas sobre un corpus propio, con recuperación citada, filtro de inyección,
+Hola amigos, este es mi bitacora del gate 2, como podran notar hice la migracion de nuevo desde Deepseek hacia Gemini, debido a que decidi animarme a hacer el ejercicio del finetuneo, realmente me dolio esas 30 lucas que se me descontaron como deposito, aunque se que puedo tener un reembolso, pero aun asi. Todo por aprender mas sobre agentes.Este es un servicio de consultas sobre un corpus propio, con recuperación citada, filtro de inyección,
 registro de costo y latencia, versionado de prompt y un punto de supervisión humana.
 El corpus actual es el manual de operaciones; el agente de delivery usa además herramientas
 de estado de envío, costo de envío y reembolso con aprobación humana.
