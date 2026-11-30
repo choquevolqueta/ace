@@ -38,3 +38,5 @@ vectorstore_ejemplo_fastembed/
 chroma_db/
 trazas_agente.jsonl
 docs/trazas_agente_supervisado.jsonl
+#playwright
+.playwright-mcp/
