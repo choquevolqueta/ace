@@ -40,3 +40,4 @@ trazas_agente.jsonl
 docs/trazas_agente_supervisado.jsonl
 #playwright
 .playwright-mcp/
+playwright-mcp/
